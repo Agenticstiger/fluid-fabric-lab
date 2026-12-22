@@ -1094,7 +1094,7 @@ built_images:
     use: used
     base: {ref: "docker.io/library/python:3.13.18-slim-trixie", digest: "sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90"}
     digest: null
-    contents: {forge: {version: 0.37.0, commit: c826f3ae698493dd43aaa00a1dc63bafb29dba52, sha256: eef0f5ac28a52a4e05699ae33f57c7d4f6b835a005b8f5e5735a9662c906dde9, release: true}, dbt-core: 1.10.23, dbt-trino: 1.10.6, duckdb: 1.5.6, opentofu: 1.13.1, providers: {apache/iceberg: v0.1.0, baptistegh/lakekeeper: v0.4.10, keycloak/keycloak: v5.10.0, hashicorp/kubernetes: v3.3.0}}
+    contents: {forge: {version: 0.37.0, commit: c826f3ae698493dd43aaa00a1dc63bafb29dba52, sha256: eef0f5ac28a52a4e05699ae33f57c7d4f6b835a005b8f5e5735a9662c906dde9, release: true}, dbt-core: 1.11.17, dbt-trino: 1.10.6, duckdb: 1.5.6, opentofu: 1.13.1, providers: {apache/iceberg: v0.1.0, baptistegh/lakekeeper: v0.4.10, keycloak/keycloak: v5.10.0, hashicorp/kubernetes: v3.3.0}}
     note: "Built by `lab build fluid-runner` from platform/images/fluid-runner on the operator's machine and loaded into the lab's kind node; never pushed, so digest stays null. forge is built from the Agenticstiger/forge-cli source archive of its release commit (tag v0.37.0), checked against `contents.forge.sha256` and built with --no-deps --no-build-isolation by hashed build tools. Every other Python distribution, forge's dependencies included, is installed with --require-hashes; OpenTofu checked against its release sha256; providers from a baked mirror that `tofu init` checks against the committed lock. FLUID_COMMAND_CENTER_ENABLED, DBT_SEND_ANONYMOUS_USAGE_STATS and DBT_VERSION_CHECK are false."
   - id: airflow-fluid
     component: airflow

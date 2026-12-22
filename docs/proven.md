@@ -193,6 +193,7 @@ network, and loads it into the node. The image is never pushed to a registry.
 |---|---|
 | `./lab build fluid-runner` | PASS, 3 of 3 checks. The probe ran the image by id with no network and found forge 0.37.0 (commit `c826f3ae`), dbt-core 1.10.23, dbt-trino 1.10.6, DuckDB 1.5.6 and OpenTofu 1.13.1. Every installed forge file matches the wheel's `RECORD`, `tofu init` installs the 4 providers from the baked mirror, and the process runs as uid 10001. `kind load` put the image into the node, and the node holds the same layers |
 | `./lab build airflow-fluid` | PASS, 3 of 3 checks. The same forge 0.37.0, dbt and DuckDB versions; Airflow 3.2.2 imports `S3DagBundle` |
+| `docker build` of fluid-runner and airflow-fluid with `lab build`'s build arguments after the move to dbt-core 1.11.17 and sqlparse 0.6.1, then the same probes and `dbt parse` of `products/events-pipeline/dbt`, all with no network | PASS. Both images built; both probes found forge 0.37.0, dbt-core 1.11.17, dbt-trino 1.10.6 and DuckDB 1.5.6 and `pip check` was clean; `dbt parse` read 4 nodes and 2 sources in each image. No `kind load` and no `dbt run` |
 | `./lab build spark-iceberg` | PASS, 3 of 3 checks. Apache Spark 3.5.8 with Iceberg 1.12.0, S3A and the Kafka connector |
 | `docker build --no-cache --platform linux/amd64` of the runner, then the same probe (emulated) | PASS. The amd64 wheel hashes, OpenTofu's amd64 sha256 and the `linux_amd64` providers all came from a build with no cache |
 
