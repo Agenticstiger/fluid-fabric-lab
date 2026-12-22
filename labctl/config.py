@@ -9,6 +9,7 @@ has no YAML reader and the lab already depends on yq (borrow before build).
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,22 @@ L0_DIR = "tools/l0"
 
 class ConfigError(Exception):
     """A config file is missing, unreadable or malformed."""
+
+
+def files_digest(root: Path, paths) -> str:
+    """sha256 over each file's path (relative to `root`) and the sha256 of its bytes, in path order.
+
+    An image tag follows it, so an edit to any of the files gives a new tag. A path that is not a
+    readable file is an error, never an empty part of the digest."""
+    digest = hashlib.sha256()
+    for rel in sorted(set(paths)):
+        try:
+            data = (root / rel).read_bytes()
+        except OSError as exc:
+            raise ConfigError(f"{rel} is an input of an image build and cannot be read: "
+                              f"{exc.strerror or exc}") from exc
+        digest.update(f"{rel}\0{hashlib.sha256(data).hexdigest()}\n".encode())
+    return digest.hexdigest()
 
 
 def load_yaml(path: Path, runner: proc.Runner = proc.run) -> dict:

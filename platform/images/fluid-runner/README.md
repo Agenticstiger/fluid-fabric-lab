@@ -102,9 +102,10 @@ otherwise asks PyPI for its latest version on `dbt --version`).
    the same layers, and a record in the lab's state directory (`images.json`)
    naming the node it went into. `lab down` drops the record with the cluster.
 
-The tag is `lab.local/fluid-runner:<forge version>-<commit, 8 characters>`,
-for example `lab.local/fluid-runner:0.37.0-c826f3ae`, so a new pin is a
-new tag. No registry answers for
+The tag is `lab.local/fluid-runner:<forge version>-<commit, 8 characters>-<8 hex>`,
+for example `lab.local/fluid-runner:0.37.0-c826f3ae-<8 hex>`. The last part follows
+every file `docker build` sends (the `.dockerignore` allowlist), so a new pin, or an
+edit to any of those files, is a new tag. No registry answers for
 `lab.local`, and pods run the image with `imagePullPolicy: Never`, so a node
 that lacks it fails to start the pod instead of pulling something else.
 
@@ -153,7 +154,7 @@ refuses `<version>+g...`. `compile.sh` checks that tag `v<version>` resolves
 to the pinned commit (an annotated tag is peeled) instead of checking main's
 history, and an unknown key in `contents.forge` (such as a mistyped `relase`)
 is refused. The commit is still recorded and checked, and the image tag stays
-`lab.local/fluid-runner:<version>-<commit 8>`. A dev version (`.dev0`) with
+`lab.local/fluid-runner:<version>-<commit 8>-<8 hex>`. A dev version (`.dev0`) with
 `release: true` is refused. Installing the release from PyPI with hashes
 instead (forge in `requirements.in` as `data-product-forge[local,aws]==<version>`,
 without the forge-wheel stage) is possible, but it is a larger change than a

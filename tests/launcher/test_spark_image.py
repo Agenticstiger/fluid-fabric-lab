@@ -5,6 +5,7 @@ judged strictly, and only a checked image is loaded and recorded under its own n
 
 import json
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,7 +21,7 @@ ENTRY = next(b for b in LOCK["built_images"] if b["id"] == "spark-iceberg")
 FILES = ENTRY["contents"]["files"]
 DOCKERFILE = (REPO_ROOT / spark_image.DIR / "Dockerfile").read_text()
 CONF = (REPO_ROOT / spark_image.CONF).read_text()
-TAG = spark_image.tag_for(ENTRY)
+TAG = spark_image.tag_for(ENTRY, REPO_ROOT)
 LAYERS = ["sha256:" + "1" * 64, "sha256:" + "2" * 64]
 IMAGE_ID = "sha256:" + "9" * 64
 
@@ -141,10 +142,11 @@ class SparkIceberg(unittest.TestCase):
     def test_the_tag_follows_the_versions_the_base_and_every_file(self):
         self.assertRegex(TAG, r"^lab\.local/spark-iceberg:3\.5\.8-iceberg1\.12\.0-[0-9a-f]{8}$")
         other = {**ENTRY, "base": {**ENTRY["base"], "digest": "sha256:" + "1" * 64}}
-        self.assertNotEqual(spark_image.tag_for(other), TAG)
+        self.assertNotEqual(spark_image.tag_for(other, REPO_ROOT), TAG)
         files = [dict(f) for f in FILES]
         files[3]["sha256"] = "2" * 64
-        self.assertNotEqual(spark_image.tag_for({**ENTRY, "contents": {**ENTRY["contents"], "files": files}}), TAG)
+        self.assertNotEqual(spark_image.tag_for({**ENTRY, "contents": {**ENTRY["contents"], "files": files}},
+                                                REPO_ROOT), TAG)
 
     def test_the_probe_runs_with_no_network_by_image_id_and_loads_the_six_classes(self):
         argv = build.probe_argv("sha256:abc", "arm64", "p", "spark-iceberg", ENTRY, CONF)
@@ -192,6 +194,40 @@ class SparkIceberg(unittest.TestCase):
         self.assertEqual(build.lock_entry(LOCK, "spark-iceberg"), ENTRY)
 
 
+class SparkIcebergTag(unittest.TestCase):
+    def test_the_tag_follows_the_dockerfile_and_ivysettings_not_the_readme_or_the_properties_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            shutil.copytree(REPO_ROOT / spark_image.DIR, root / spark_image.DIR)
+            (root / spark_image.CONF).parent.mkdir(parents=True)
+            shutil.copy(REPO_ROOT / spark_image.CONF, root / spark_image.CONF)
+            self.assertEqual(spark_image.tag_for(ENTRY, root), TAG)
+            for name in ("Dockerfile", "ivysettings.xml"):
+                path = root / spark_image.DIR / name
+                before = path.read_bytes()
+                path.write_bytes(before + b"\n")
+                self.assertNotEqual(spark_image.tag_for(ENTRY, root), TAG, name)
+                path.write_bytes(before)
+            # README.md shapes nothing, and the properties file is read by the probe, never by the build.
+            for path in (root / spark_image.DIR / "README.md", root / spark_image.CONF):
+                with path.open("a", encoding="utf-8") as handle:
+                    handle.write("\n# an edit the image never sees\n")
+                self.assertEqual(spark_image.tag_for(ENTRY, root), TAG, path.name)
+            (root / spark_image.DIR / "ivysettings.xml").unlink()
+            with self.assertRaises(config.ConfigError) as caught:
+                spark_image.tag_for(ENTRY, root)
+            self.assertIn(f"{spark_image.DIR}/ivysettings.xml", str(caught.exception))
+
+    def test_every_file_the_dockerfile_copies_is_in_the_tag(self):
+        sources = set()
+        for line in DOCKERFILE.splitlines():
+            m = re.match(r"^COPY\s+((?:--\S+\s+)*)(.+)\s+\S+$", line)
+            if m and "--from=" not in m.group(1):
+                sources.update(m.group(2).split())
+        self.assertTrue(sources)
+        self.assertLessEqual(sources, set(spark_image.INPUTS))
+
+
 class RunBuildSparkIceberg(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -199,6 +235,7 @@ class RunBuildSparkIceberg(unittest.TestCase):
         (self.root / spark_image.DIR).mkdir(parents=True)
         (self.root / spark_image.CONF).parent.mkdir(parents=True)
         (self.root / spark_image.DIR / "Dockerfile").write_text(DOCKERFILE)
+        shutil.copy(REPO_ROOT / spark_image.DIR / "ivysettings.xml", self.root / spark_image.DIR / "ivysettings.xml")
         (self.root / spark_image.CONF).write_text(CONF)
         (self.root / "versions.lock.yaml").write_text("# fixture\n")
         self.env = {"LAB_STATE_DIR": str(Path(self.tmp.name) / "state")}
