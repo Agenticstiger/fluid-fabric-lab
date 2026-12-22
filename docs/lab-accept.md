@@ -32,10 +32,9 @@ Exit codes: 0 when every compared cell equals the ledger; 1 on a mismatch, or wh
 observe a cell, or could not start; 2 for a request it does not offer (the `dag`
 runner, an unknown product or tier).
 
-The ledgers of `lab-kind` (`profiles/lab-kind/expected/`) list the lab's two authored products, `events-pipeline` and
-`stream-batch`, and four products that are not authored (`batch-dbt-trino` and three others). Every cell
-is `pending`. Without `--product`, `lab accept` refuses the run (exit 1) and names the products that have no
-`products/<id>/contract.fluid.yaml`: run `./lab accept --product events-pipeline` until they exist. The default tier of
+The ledgers of `lab-kind` (`profiles/lab-kind/expected/`) list the lab's two products, `events-pipeline` and
+`stream-batch`, and every cell is `pending`. Without `--product`, `lab accept` runs both. A ledger that names a
+product with no `products/<id>/contract.fluid.yaml` is refused (exit 1), and the message names it. The default tier of
 `lab-kind` is `core`, which has no `fluid-host` pod, so the run also needs a lab that has the spark tier.
 
 ## What it runs
