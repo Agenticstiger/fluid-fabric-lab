@@ -165,9 +165,13 @@ and use `--connect-to keycloak.lab.test:443:127.0.0.1:8443`.
 build: PyPI, forge's source archive on github.com, the OpenTofu release and the provider registry. It then probes the
 image with no network against `versions.lock.yaml` and loads it into the lab's
 kind node with `kind load docker-image`. The image is never pushed anywhere.
-Pods run it as `lab.local/fluid-runner:<forge version>-<commit, 8 characters>` (for example `0.37.0-c826f3ae`) with
-`imagePullPolicy: Never`. A new cluster (after `lab down` and `lab up`) needs
-`lab build` again, which reuses Docker's build cache.
+Pods run it as `lab.local/fluid-runner:<forge version>-<commit, 8 characters>-<8 hex>` (for example
+`0.37.0-c826f3ae-<8 hex>`) with `imagePullPolicy: Never`. The last part follows every file `docker build` sends
+(the image's `.dockerignore` allowlist). A new cluster (after `lab down` and `lab up`) needs
+`lab build` again, which reuses Docker's build cache. After a change to any file an image is built from, run
+`./lab build <image>` again: the new image gets a new tag, so the node never runs an old image under the new name.
+Until then a lab keeps the image `lab build` recorded; for airflow-fluid, `lab up` and `lab check` compare that
+record with the files and ask for the build.
 [platform/images/fluid-runner/README.md](../platform/images/fluid-runner/README.md)
 lists what is in it and how each piece is pinned.
 

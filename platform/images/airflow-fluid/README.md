@@ -33,7 +33,8 @@ record in the lab's state directory. The probe checks forge's version and
 commit (the commit the lock pins, and the archive sha256), dbt and DuckDB, that
 `fluid --version` runs from PATH, Airflow's version, and that Airflow imports
 `S3DagBundle` from its Amazon provider. The tag is
-`lab.local/airflow-fluid:<forge version>-<commit, 8 characters>`; the chart
+`lab.local/airflow-fluid:<forge version>-<commit, 8 characters>-<8 hex>` (the last
+part follows every file `docker build` sends, the `.dockerignore` allowlist); the chart
 runs it with `imagePullPolicy: Never`. The build needs the network once
 (Docker Hub, PyPI, github.com).
 

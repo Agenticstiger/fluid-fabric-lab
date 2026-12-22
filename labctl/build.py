@@ -258,10 +258,49 @@ def want_version(contents: dict, key: str) -> str:
     return forge_pin(contents)["local_version"] if key == "forge" else _norm(contents[key])
 
 
-def tag_for(image: str, contents: dict) -> str:
-    """A name no registry answers for: `lab.local` is not a real registry."""
+# A path a .dockerignore line may name: plain segments (dotfiles allowed), no glob; `.` and `..` are refused.
+_CONTEXT_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
+
+
+def context_files(root: Path, image: str) -> list:
+    """The files `docker build` sends from the image's directory, read from its .dockerignore.
+
+    The file must be an allowlist: a lone `*` first, then one `!<relative path>` per file (blank lines and
+    comments allowed). Any other line is refused by its number, so an edit there cannot take a file out of
+    the tag unnoticed."""
+    where = f"{IMAGES[image]}/.dockerignore"
+    try:
+        text = (root / where).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise BuildError(f"cannot read {where}: {exc}") from exc
+    star, files = False, []
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name = line[1:] if line.startswith("!") else ""
+        if line == "*" and not star and not files:
+            star = True
+        elif (star and _CONTEXT_PATH.fullmatch(name) and name not in files
+              and not {".", ".."} & set(name.split("/"))):
+            files.append(name)
+        else:
+            raise BuildError(f"{where}:{n}: `{raw}` is not a line the image tag can follow: the file must be a "
+                             "lone `*`, then one `!<relative path>` per file, each named once",
+                             f"Keep {where} an allowlist of plain file paths.")
+    if not files:
+        raise BuildError(f"{where} names no file: it must be a lone `*`, then one `!<relative path>` per file",
+                         f"Keep {where} an allowlist of plain file paths.")
+    return sorted(files)
+
+
+def tag_for(image: str, contents: dict, root: Path) -> str:
+    """A name no registry answers for (`lab.local` is not a real registry): forge's version and commit, then
+    8 hex of every file `docker build` sends (context_files), so an edit to any of them gives a new tag and the
+    node never keeps an old image under the name of a new one."""
     pin = forge_pin(contents)
-    return f"lab.local/{image}:{pin['version']}-{pin['commit'][:8]}"
+    sent = config.files_digest(root, [f"{IMAGES[image]}/{name}" for name in context_files(root, image)])
+    return f"lab.local/{image}:{pin['version']}-{pin['commit'][:8]}-{sent[:8]}"
 
 
 def compare(contents: dict, found: dict, image: str = "fluid-runner") -> list:
@@ -517,6 +556,7 @@ def run_build(root: Path, image: str, *, name: str = state.DEFAULT_NAME, runner:
         if stale:
             raise BuildError(stale, advice)
         conf_text = (root / spark_image.CONF).read_text(encoding="utf-8") if image == spark_image.IMAGE else ""
+        tag = spark_image.tag_for(entry, root) if image == spark_image.IMAGE else tag_for(image, contents, root)
         arch = docker_arch(runner)
     except OSError as exc:
         checks.append(check("build:config", FAIL, f"cannot read the build's input: {exc}"))
@@ -527,7 +567,6 @@ def run_build(root: Path, image: str, *, name: str = state.DEFAULT_NAME, runner:
     except BuildError as exc:
         checks.append(check("build:config", FAIL, str(exc), exc.advice))
         return doc
-    tag = spark_image.tag_for(entry) if image == spark_image.IMAGE else tag_for(image, contents)
     doc["tag"] = tag
     log(f"lab build: building {tag} for linux/{arch}; the first build downloads about "
         f"{'350' if image == spark_image.IMAGE else '300'} MB ...")

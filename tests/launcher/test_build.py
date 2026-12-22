@@ -5,6 +5,7 @@ judged strictly, and only a checked image is loaded and recorded."""
 
 import json
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -228,7 +229,8 @@ class Compare(unittest.TestCase):
     def test_a_release_pin_is_the_release_with_no_local_part(self):
         release = {**CONTENTS, "forge": {**FORGE, "version": "0.33.0", "release": True}}
         self.assertEqual(build.forge_pin(release)["local_version"], "0.33.0")
-        self.assertEqual(build.tag_for("fluid-runner", release), "lab.local/fluid-runner:0.33.0-e37cdda5")
+        self.assertRegex(build.tag_for("fluid-runner", release, REPO_ROOT),
+                         r"^lab\.local/fluid-runner:0\.33\.0-e37cdda5-[0-9a-f]{8}$")
         self.assertEqual(build.compare(release, {**good_probe(), "versions": {**good_probe()["versions"],
                                                                               "data-product-forge": "0.33.0"}}), [])
         # An image of the same release built from a dev commit reports a local version and is refused.
@@ -246,9 +248,11 @@ class Compare(unittest.TestCase):
                 build.forge_pin({**CONTENTS, "forge": {**FORGE, **bad}})
 
     def test_the_tag_carries_the_commit(self):
-        self.assertEqual(build.tag_for("fluid-runner", CONTENTS), "lab.local/fluid-runner:0.32.1.dev0-e37cdda5")
+        self.assertRegex(build.tag_for("fluid-runner", CONTENTS, REPO_ROOT),
+                         r"^lab\.local/fluid-runner:0\.32\.1\.dev0-e37cdda5-[0-9a-f]{8}$")
         other = {**CONTENTS, "forge": {**FORGE, "commit": "f" * 40}}
-        self.assertNotEqual(build.tag_for("fluid-runner", other), build.tag_for("fluid-runner", CONTENTS))
+        self.assertNotEqual(build.tag_for("fluid-runner", other, REPO_ROOT),
+                            build.tag_for("fluid-runner", CONTENTS, REPO_ROOT))
 
     def test_an_unknown_key_in_the_forge_pin_is_refused(self):
         for key in ("relase", "Release", "commit8"):
@@ -294,6 +298,9 @@ class RunBuild(unittest.TestCase):
         (self.image_dir / "requirements.txt").write_text((header or build.pin_header(CONTENTS)) + "\nagate==1.9.1\n")
         lines = forge_lines if forge_lines is not None else [f"data-product-forge[local,aws] @ {pin['url']}"]
         (self.image_dir / "requirements.in").write_text("dbt-core==1.10.23\n" + "\n".join(lines) + "\n")
+        # The build context the tag follows: a .dockerignore allowlist and the files it names.
+        (self.image_dir / ".dockerignore").write_text("*\n!Dockerfile\n!requirements.txt\n")
+        (self.image_dir / "Dockerfile").write_text("FROM scratch\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -350,7 +357,8 @@ class RunBuild(unittest.TestCase):
         doc = self.run_build(runner)
         self.assertTrue(doc["ok"], doc)
         self.assertEqual([c["status"] for c in doc["checks"]], [PASS, PASS, PASS])
-        self.assertEqual(doc["tag"], "lab.local/fluid-runner:0.32.1.dev0-e37cdda5")
+        self.assertEqual(doc["tag"], build.tag_for("fluid-runner", CONTENTS, self.root))
+        self.assertRegex(doc["tag"], r"^lab\.local/fluid-runner:0\.32\.1\.dev0-e37cdda5-[0-9a-f]{8}$")
         self.assertIn("--build-arg", self.argv_of(runner, "docker", "build")[0])
         self.assertEqual(state.read_json(self.lab.images_record)["fluid-runner"]["forge_commit"], FORGE["commit"])
         (build_argv,) = self.argv_of(runner, "docker", "build")
@@ -521,6 +529,114 @@ class RunBuild(unittest.TestCase):
         self.assertEqual(cli.BUILDABLE, tuple(build.IMAGES))
         args = cli._parser().parse_args(["build", "fluid-runner", "--name", "ffl-x"])
         self.assertEqual((args.image, args.name), ("fluid-runner", "ffl-x"))
+
+
+class TagFollowsTheBuildContext(unittest.TestCase):
+    """fluid-runner's and airflow-fluid's tag follows every file `docker build` sends (the image's
+    .dockerignore allowlist), so an edit to any of them gives a new tag, and an edit to anything else does not."""
+
+    LOCK = config.load_yaml(REPO_ROOT / config.VERSIONS_LOCK)
+    SENT = {"fluid-runner": ["Dockerfile", "record_forge.py", "requirements-build.txt", "requirements.txt",
+                             "tofu/.terraform.lock.hcl", "tofu/providers.tf", "tofu/tofurc"],
+            "airflow-fluid": ["Dockerfile", "record_forge.py", "requirements-build.txt", "requirements.txt"]}
+
+    def copy(self, tmp: str, image: str) -> Path:
+        root = Path(tmp) / "repo"
+        shutil.copytree(REPO_ROOT / build.IMAGES[image], root / build.IMAGES[image])
+        return root
+
+    def contents(self, image: str) -> dict:
+        return build.lock_entry(self.LOCK, image)["contents"]
+
+    def test_the_context_is_the_dockerignore_allowlist(self):
+        for image, sent in self.SENT.items():
+            self.assertEqual(build.context_files(REPO_ROOT, image), sent, image)
+
+    def test_the_tag_keeps_forge_and_adds_the_context(self):
+        for image in self.SENT:
+            pin = build.forge_pin(self.contents(image))
+            self.assertRegex(build.tag_for(image, self.contents(image), REPO_ROOT),
+                             rf"^lab\.local/{image}:{re.escape(pin['version'])}-{pin['commit'][:8]}-[0-9a-f]{{8}}$")
+
+    def test_every_sent_file_changes_the_tag_and_nothing_else_does(self):
+        for image, sent in self.SENT.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                root = self.copy(tmp, image)
+                base = build.tag_for(image, self.contents(image), root)
+                self.assertEqual(base, build.tag_for(image, self.contents(image), REPO_ROOT))
+                image_dir = root / build.IMAGES[image]
+                for name in sent:
+                    before = (image_dir / name).read_bytes()
+                    (image_dir / name).write_bytes(before + b"\n")
+                    self.assertNotEqual(build.tag_for(image, self.contents(image), root), base, (image, name))
+                    (image_dir / name).write_bytes(before)
+                self.assertEqual(build.tag_for(image, self.contents(image), root), base)
+                for name in ("README.md", "compile.sh", "requirements.in"):
+                    with (image_dir / name).open("a", encoding="utf-8") as handle:
+                        handle.write("\n# an edit docker build never sees\n")
+                    self.assertEqual(build.tag_for(image, self.contents(image), root), base, (image, name))
+                # A file added to the allowlist is part of the tag from then on.
+                with (image_dir / ".dockerignore").open("a", encoding="utf-8") as handle:
+                    handle.write("!README.md\n")
+                self.assertNotEqual(build.tag_for(image, self.contents(image), root), base, image)
+
+    def test_a_dockerignore_line_the_tag_cannot_follow_is_refused_by_number(self):
+        for bad in ("tofu/*.tf", "!tofu/*", "!../outside", "!/etc/passwd", "!./Dockerfile", "**", "!Dockerfile"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = self.copy(tmp, "fluid-runner")
+                path = root / build.IMAGES["fluid-runner"] / ".dockerignore"
+                lines = path.read_text(encoding="utf-8").splitlines()
+                path.write_text("\n".join(lines + [bad]) + "\n", encoding="utf-8")
+                with self.assertRaises(build.BuildError, msg=bad) as caught:
+                    build.tag_for("fluid-runner", self.contents("fluid-runner"), root)
+                self.assertIn(f".dockerignore:{len(lines) + 1}: `{bad}`", str(caught.exception))
+        for text in ("!Dockerfile\n*\n", "*\n", "# nothing\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = self.copy(tmp, "fluid-runner")
+                (root / build.IMAGES["fluid-runner"] / ".dockerignore").write_text(text, encoding="utf-8")
+                with self.assertRaises(build.BuildError, msg=text):
+                    build.tag_for("fluid-runner", self.contents("fluid-runner"), root)
+
+    def test_a_sent_file_that_is_missing_is_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.copy(tmp, "airflow-fluid")
+            (root / build.IMAGES["airflow-fluid"] / "record_forge.py").unlink()
+            with self.assertRaises(config.ConfigError) as caught:
+                build.tag_for("airflow-fluid", self.contents("airflow-fluid"), root)
+            self.assertIn("platform/images/airflow-fluid/record_forge.py", str(caught.exception))
+
+    def test_run_build_refuses_a_context_it_cannot_follow_before_docker_build(self):
+        for bad, want in (("tofu/*", ".dockerignore:"), ("!missing.txt", "fluid-runner/missing.txt")):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = self.copy(tmp, "fluid-runner")
+                (root / config.VERSIONS_LOCK).write_text("# fixture\n")
+                ignore = root / build.IMAGES["fluid-runner"] / ".dockerignore"
+                ignore.write_text(ignore.read_text(encoding="utf-8") + bad + "\n", encoding="utf-8")
+                runner = FakeRunner(docs={config.VERSIONS_LOCK: self.LOCK})
+                doc = build.run_build(root, "fluid-runner", name="ffl-x", runner=runner,
+                                      env={"LAB_STATE_DIR": str(Path(tmp) / "state")})
+                self.assertEqual(doc["checks"][-1]["id"], "build:config", doc)
+                self.assertIn(want, doc["checks"][-1]["message"])
+                self.assertFalse([argv for argv, _ in runner.calls if argv[:1] == ["docker"]])
+
+
+class FilesDigest(unittest.TestCase):
+    def test_the_digest_follows_names_and_bytes_and_refuses_what_it_cannot_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a").write_text("one\n")
+            (root / "b").write_text("two\n")
+            (root / "d").mkdir()
+            base = config.files_digest(root, ["a", "b"])
+            self.assertEqual(config.files_digest(root, ["b", "a", "a"]), base)   # order and repeats do not matter
+            (root / "c").write_text("one\n")
+            self.assertNotEqual(config.files_digest(root, ["c", "b"]), base)     # the path is part of it, not only the bytes
+            (root / "a").write_text("one!\n")
+            self.assertNotEqual(config.files_digest(root, ["a", "b"]), base)
+            for unreadable in ("nope", "d"):
+                with self.assertRaises(config.ConfigError, msg=unreadable) as caught:
+                    config.files_digest(root, ["a", unreadable])
+                self.assertIn(unreadable, str(caught.exception))
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ cloud credentials, no licensed image.
 | Added | Iceberg 1.12.0 (`iceberg-spark-runtime-3.5_2.12`, `iceberg-aws-bundle`); `hadoop-aws` 3.3.4 and the AWS SDK for Java v1 bundle 1.12.262 (S3A); `kafka-clients` 3.4.1, `commons-pool2` 2.11.1 and the Spark 3.5.8 Kafka token provider; an offline Maven repository with only the Spark 3.5.8 Kafka connector and its poms |
 | How it is pinned | Every added file is fetched from Maven Central with `ADD --checksum`. Its coordinate, URL, path and sha256 are in `versions.lock.yaml` (`built_images[spark-iceberg].contents.files`), the one place they are written; `lab build` passes them to the Dockerfile as build args |
 | Licence | Apache-2.0 throughout (`THIRD-PARTY.md`). No licence exception, no cloud credentials |
-| Tag | `lab.local/spark-iceberg:<Spark>-iceberg<Iceberg>-<8 characters of a hash of the base digest and every file's sha256>`, run with `imagePullPolicy: Never` |
+| Tag | `lab.local/spark-iceberg:<Spark>-iceberg<Iceberg>-<8 characters of a hash of the base digest, every file's sha256, the Dockerfile and ivysettings.xml>`, run with `imagePullPolicy: Never` |
 
 **The probe.** `lab build spark-iceberg` runs the image by id with `--network none` and fails unless:
 - the uid is 185 and `spark-submit --version` says 3.5.8;

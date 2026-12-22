@@ -66,7 +66,8 @@ in the lab's state directory. The probe runs the image by id with
   `org.apache.commons.pool2.impl.GenericKeyedObjectPool`.
 
 The tag is `lab.local/spark-iceberg:<Spark version>-iceberg<Iceberg version>-<8 characters>`
-(the last part follows the base digest and every file's sha256); the pods run
+(the last part follows the base digest, every file's sha256, the Dockerfile and
+`ivysettings.xml`; not the properties file, which the probe reads and the build never does); the pods run
 it with `imagePullPolicy: Never`. The build needs the network once (Docker Hub,
 Maven Central).
 

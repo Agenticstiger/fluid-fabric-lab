@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from labctl import airflow_image, build, credentials, http, kube, s3, state
+from labctl import airflow_image, build, config, credentials, http, kube, s3, state
 
 NAMESPACE = "airflow"
 IMAGE_ID = airflow_image.IMAGE
@@ -73,7 +73,11 @@ def expected_forge(lock: dict) -> str:
 def loaded_image(runner, lab: state.Lab, lock: dict) -> dict:
     """The record `lab build airflow-fluid` wrote, once the node is shown to hold those layers."""
     again = f"Run `./lab build {IMAGE_ID} --name {lab.name}`, then `./lab up` again if it was interrupted."
-    want = build.tag_for(IMAGE_ID, build.lock_entry(lock, IMAGE_ID)["contents"])
+    contents = build.lock_entry(lock, IMAGE_ID)["contents"]
+    try:
+        want = build.tag_for(IMAGE_ID, contents, lab.root)
+    except (build.BuildError, config.ConfigError) as exc:
+        raise AirflowError(f"cannot name the {IMAGE_ID} image: {exc}", again) from exc
     try:
         record = _dict(_dict(state.read_json(lab.images_record)).get(IMAGE_ID))
     except (OSError, ValueError, state.StateError):

@@ -144,11 +144,17 @@ def build_args(contents: dict) -> list:
     return args
 
 
-def tag_for(entry: dict) -> str:
-    """A name no registry answers for. The last part follows the base digest and every file's sha256, so a
-    change to either gives a new tag (the node never keeps an old image under the new name)."""
+# The files of the build context the image is made from: the Dockerfile and what it COPYs. README.md is sent
+# too but shapes nothing; the properties file (CONF) is not in the context: the probe reads it, the build never.
+INPUTS = ("Dockerfile", "ivysettings.xml")
+
+
+def tag_for(entry: dict, root: Path) -> str:
+    """A name no registry answers for. The last part follows the base digest, every lock file's sha256 and the
+    INPUTS, so a change to any of them gives a new tag (the node never keeps an old image under the new name)."""
     contents = entry["contents"]
-    seed = entry["base"]["digest"] + "".join(f"{f['path']}={f['sha256']}" for f in contents["files"])
+    seed = (entry["base"]["digest"] + "".join(f"{f['path']}={f['sha256']}" for f in contents["files"])
+            + config.files_digest(root, [f"{DIR}/{name}" for name in INPUTS]))
     return (f"lab.local/{IMAGE}:{contents['spark']}-iceberg{contents['iceberg']}-"
             f"{hashlib.sha256(seed.encode()).hexdigest()[:8]}")
 

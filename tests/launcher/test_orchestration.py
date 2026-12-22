@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -31,7 +32,7 @@ LOCK = config.load_yaml(REPO_ROOT / config.VERSIONS_LOCK)
 TIERS = config.load_yaml(REPO_ROOT / config.TIERS)
 PIN = build.forge_pin(build.lock_entry(LOCK, "fluid-runner")["contents"])
 FORGE_LOCAL = PIN["local_version"]
-TAG = f"lab.local/airflow-fluid:{PIN['version']}-{PIN['commit'][:8]}"
+TAG = build.tag_for("airflow-fluid", build.lock_entry(LOCK, "airflow-fluid")["contents"], REPO_ROOT)
 NONCE = "abc123def456"
 
 
@@ -57,7 +58,9 @@ class ImageAgreesWithTheLock(unittest.TestCase):
         for key in airflow_image.PINNED:
             self.assertEqual(self.contents[key], self.runner[key])
         self.assertEqual(build.forge_pin(self.contents)["local_version"], FORGE_LOCAL)
-        self.assertEqual(build.tag_for("airflow-fluid", self.contents), TAG)
+        self.assertEqual(build.tag_for("airflow-fluid", self.contents, REPO_ROOT), TAG)
+        self.assertRegex(TAG, rf"^lab\.local/airflow-fluid:{re.escape(PIN['version'])}-{PIN['commit'][:8]}"
+                              r"-[0-9a-f]{8}$")
 
     def test_the_requirements_are_byte_for_byte_the_fluid_runners(self):
         # Both images run Python 3.13 (airflow 3.2.2: 3.13.13), so one set of hashes serves both.
@@ -716,6 +719,8 @@ class Record(unittest.TestCase):
     def ctx(self, tmp, creds):
         root = Path(tmp) / "repo"
         root.mkdir(exist_ok=True)
+        # The image check names the tag from the files the build sends, so the lab's root holds them.
+        shutil.copytree(IMAGE_DIR, root / build.IMAGES["airflow-fluid"], dirs_exist_ok=True)
         lab = state.lab_for(root, "ffl-x", {"LAB_STATE_DIR": str(Path(tmp) / "state")})
         return check.Ctx(root, lab, FakeRunner(), mock.Mock(), LOCK, TIERS_DOC, "orchestration",
                          config.resolve_tier(TIERS, "orchestration"), creds=creds, client=Client(FakeSeaweed({})))
@@ -1050,6 +1055,18 @@ class ReviewRound1(unittest.TestCase):
     def test_the_task_log_host_is_an_ip_so_the_api_server_can_reach_the_scheduler(self):
         core = config.load_yaml(REPO_ROOT / "platform/components/airflow/values.yaml")["config"]["core"]
         self.assertEqual(core["hostname_callable"], "airflow.utils.net.get_host_ip_address")
+
+
+class LoadedImageNeedsTheBuildContext(unittest.TestCase):
+    def test_a_root_without_the_image_files_is_an_airflow_error_with_the_build_advice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            lab = state.lab_for(root, "ffl-x", {"LAB_STATE_DIR": str(Path(tmp) / "state")})
+            with self.assertRaises(airflow.AirflowError) as caught:
+                airflow.loaded_image(FakeRunner(), lab, LOCK)
+        self.assertIn("cannot name the airflow-fluid image", str(caught.exception))
+        self.assertIn("lab build airflow-fluid", caught.exception.advice)
 
 
 if __name__ == "__main__":

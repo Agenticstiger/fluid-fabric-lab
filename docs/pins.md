@@ -207,7 +207,8 @@ the `Agenticstiger/forge-cli` commit and the sha256 of that commit's source
 archive (BuildKit's `ADD --checksum` refuses any other bytes). forge's
 dependencies and build tools install with `--require-hashes`; the probe
 refuses an image built from another commit, and the image tag carries it
-(`lab.local/fluid-runner:0.37.0-c826f3ae`). **To bump forge**: edit
+(`lab.local/fluid-runner:0.37.0-c826f3ae-<8 hex>`, the last part following every file the build sends).
+**To bump forge**: edit
 `contents.forge` (commit, archive sha256, version) and the commit in
 `platform/images/fluid-runner/requirements.in`, run
 `platform/images/fluid-runner/compile.sh`, then the launcher tests and
