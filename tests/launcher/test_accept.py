@@ -20,6 +20,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import support  # noqa: F401
 from support import REPO_ROOT
@@ -1444,13 +1445,15 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(rc, EXIT_FAIL)
         self.assertIn("has no kubeconfig", out)
 
-    def test_the_real_ledgers_list_products_not_authored_yet_so_a_bare_accept_names_them(self):
-        # profiles/lab-kind keeps its rows for products that are not authored: `lab accept` without
-        # --product refuses them by name and says how to run the products that exist.
-        rc, out, _ = run_cli("accept")
+    def test_a_bare_accept_runs_every_product_of_the_real_ledger(self):
+        # Without --product, `lab accept` takes every product of the ledger. Each one has a contract, so the
+        # run gets past loading the products and stops where `--product events-pipeline` stops: at the lab.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ,
+                                                                   {"LAB_STATE_DIR": str(Path(tmp) / "none")}):
+            rc, out, err = run_cli("accept")
         self.assertEqual(rc, EXIT_FAIL)
-        self.assertIn("batch-dbt-trino", out)
-        self.assertIn("--product", out)
+        self.assertIn("has no kubeconfig", out)
+        self.assertNotIn("contract.fluid.yaml", out + err)
 
     def test_the_command_prints_the_comparison_the_report_and_the_ledger_diff(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1475,6 +1478,29 @@ class CommandLine(unittest.TestCase):
         self.assertIn("lab accept never commits", out)
         self.assertEqual(rc_json, EXIT_FAIL)
         self.assertFalse(json.loads(out_json)["ok"])
+
+
+class RealLedgers(unittest.TestCase):
+    def test_every_ledger_of_every_profile_lists_only_products_that_exist(self):
+        checked, missing = [], []
+        for site_path in sorted((REPO_ROOT / "profiles").glob("*/site.yaml")):
+            profile = site_path.parent.name
+            for tier in accept.load_site(REPO_ROOT, profile, None).tiers:
+                ledger = accept.load_ledger(REPO_ROOT, accept.load_site(REPO_ROOT, profile, tier))
+                checked.append(f"{profile}/{tier}")
+                missing += [f"{profile}/{tier}: {pid}" for pid in ledger["products"]
+                            if not (REPO_ROOT / "products" / pid / "contract.fluid.yaml").is_file()]
+        self.assertIn("lab-kind/core", checked)
+        self.assertEqual(missing, [])
+
+    def test_a_ledger_product_with_no_contract_is_refused_by_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp))
+            with self.assertRaises(AcceptError) as caught:
+                accept.load_products(root, ["events-pipeline", "no-such-contract"], proc_runner)
+        self.assertIn("no-such-contract", str(caught.exception))
+        self.assertNotIn("events-pipeline", str(caught.exception))
+        self.assertIn("--product", caught.exception.advice)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,4 @@ Not implemented. This directory is for a forge-shaped Rego package that answers 
 documents forge's `policy-apply` stage emits as signed bundles.
 
 Proved by `lab check` (c): it filters rows and masks columns, and a failed
-group lookup denies. The restricted example product stays
-`unsupported` in the expectations ledger. The sidecar runs a deny-all
-placeholder.
+group lookup denies. The sidecar runs a deny-all placeholder.

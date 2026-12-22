@@ -12,16 +12,8 @@ back (docs/e2e.md); `lab e2e` is the one-command entry point.
 
 `events-pipeline/` is the lab's other example product: a raw Kafka stream, a daily
 Spark SQL batch and an hourly dbt model, run with `--env local` only. The ledgers in
-`profiles/lab-kind/expected/` also name four products that are not authored,
-each to be a canonical `contract.fluid.yaml` plus an on-prem overlay. Their ids
-are the row keys below, and every cell is `pending`.
-
-| Product id | What it would prove | Expected status |
-|---|---|---|
-| `batch-dbt-trino` | A batch dbt-trino model over Iceberg (unrestricted) | Not set |
-| `streaming-kafka-iceberg` | Kafka topic to Iceberg through a `v1` KafkaConnector, in two domains (`sales`, `hr`) | `unsupported` in tiers without the streaming add-on |
-| `restricted-rows-masks` | `rowFilters` and `columnRestrictions` enforced by Trino + OPA (Mode B) | `unsupported` under `--strict` |
-| `duckdb-vended-read` | A DuckDB read of an unrestricted table through a vended-credential attach | `unsupported` |
+`profiles/lab-kind/expected/` list these two products and no others; every cell is
+`pending` until the first run on a lab.
 
 ## How they are exercised
 
