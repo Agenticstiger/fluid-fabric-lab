@@ -117,7 +117,7 @@ class ImageAgreesWithTheLock(unittest.TestCase):
 
 def good_probe() -> dict:
     return {"uid": 50000, "env": dict(airflow_image.ENV),
-            "versions": {"data-product-forge": FORGE_LOCAL, "dbt-core": "1.10.23", "dbt-trino": "1.10.6",
+            "versions": {"data-product-forge": FORGE_LOCAL, "dbt-core": "1.11.17", "dbt-trino": "1.10.6",
                          "duckdb": "1.5.6"},
             "forge_source": {"record": {"commit": PIN["commit"], "archive_sha256": PIN["sha256"],
                                         "wheel": "w.whl", "wheel_sha256": "a" * 64},

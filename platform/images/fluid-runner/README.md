@@ -16,7 +16,7 @@ of forge-cli main) uses the same mechanism (below).
 |---|---|---|
 | Base | `python:3.13.18-slim-trixie` | by digest (`ARG PYTHON_IMAGE`, and `base` in `versions.lock.yaml`) |
 | forge (`data-product-forge[local,aws]`) | 0.37.0 (release tag `v0.37.0`, commit `c826f3ae`) | `contents.forge` in `versions.lock.yaml`: commit, and the sha256 of that commit's source archive |
-| forge's dependencies, dbt-core, dbt-trino | dbt-core 1.10.23, dbt-trino 1.10.6 | `requirements.txt`: every distribution by version and sha256 |
+| forge's dependencies, dbt-core, dbt-trino | dbt-core 1.11.17, dbt-trino 1.10.6 | `requirements.txt`: every distribution by version and sha256 |
 | DuckDB | 1.5.6 | the same file |
 | forge's build tools (setuptools, setuptools-scm, wheel) | in `requirements-build.txt` | by version and sha256; used in a build stage, not in the image |
 | OpenTofu | 1.13.1 | the release's sha256 for each architecture, checked during the build |

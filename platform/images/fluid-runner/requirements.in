@@ -13,6 +13,6 @@
 # not in requirements.txt: compile.sh reads only its dependencies from here, and
 # --no-emit-package keeps forge itself out. The commit below is the lock's.
 data-product-forge[local,aws] @ https://github.com/Agenticstiger/forge-cli/archive/c826f3ae698493dd43aaa00a1dc63bafb29dba52.tar.gz
-dbt-core==1.10.23
+dbt-core==1.11.17
 dbt-trino==1.10.6
 duckdb==1.5.6
